@@ -1,2 +1,2 @@
 ## About Me
-Hi There, I am Grace, welcome to my blog.
+Hi there, I'm Grace and this is my blog.

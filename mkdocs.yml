@@ -1,4 +1,10 @@
 site_name: Grace's Blog
+theme:
+  name: readthedocs
+  features:
+    - navigation.tabs
 nav:
   - About Me: index.md
-  - Writings: writings/accelerate-dev-cycle.md
+  - Writings:
+    - writings/accelerate-dev-cycle.md
+    - writings/ai-dlc.md
