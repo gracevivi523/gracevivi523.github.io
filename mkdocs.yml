@@ -3,6 +3,8 @@ theme:
   name: readthedocs
   features:
     - navigation.tabs
+extra_css:
+  - stylesheets/extra.css
 nav:
   - About Me: index.md
   - Writings:
