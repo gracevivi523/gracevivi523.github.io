@@ -9,7 +9,7 @@ In the AI era, proper application of AI leads to rapid cycles, measured in hours
 
 The paper also talked about reverse the conversation direction, AI-DLC introduces a foundamental shift where AI initiates and directs the conversation with humans instead of humans initiating the conversation with AI to complete their tasks. AI drives workflows by breaking down high-level intents. Human serves as approvers, validating, selecting options, and confirming decisions at critical junctures. 
 
-This is a good paper that gives us insights on how we should run team rituals and organise our work in the era of AI, and how the issue tracking systems such as Linear, Jira can adapt the new lifecycle features in their products.
+This is a good paper that gives us great insights, and I think the teams should think about how to run team rituals and organise our work in the era of AI, and how the issue tracking systems such as Linear, Jira can adapt the new lifecycle features in their products.
 
 
 Paper link: https://prod.d13rzhkk8cj2z0.amplifyapp.com/
