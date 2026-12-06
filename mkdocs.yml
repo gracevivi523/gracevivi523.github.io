@@ -10,3 +10,4 @@ nav:
   - Writings:
     - writings/accelerate-dev-cycle.md
     - writings/ai-dlc.md
+    - writings/RAG.md
