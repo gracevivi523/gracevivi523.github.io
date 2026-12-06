@@ -31,7 +31,16 @@ flowchart LR
         Q[User query] --> QE[Bi-encoder<br/>embed query]
         QE --> R[Retrieve top-k<br/>vector similarity]
         R --> RR[Cross-encoder<br/>rerank query + chunk pairs]
-        RR --> P[Build prompt<br/>query + context]
+        subgraph SC["Relevance score per pair (sorted high to low)"]
+            direction TB
+            S1[Chunk 1<br/>score 0.94]
+            S2[Chunk 2<br/>score 0.81]
+            S3[Chunk 3<br/>score 0.47]
+            SN[Chunk n<br/>score ...]
+            S1 ~~~ S2 ~~~ S3 ~~~ SN
+        end
+        RR --> SC
+        SC -->|keep top-n| P[Build prompt<br/>query + context]
         P --> L[LLM]
         L --> ANS[Answer + citations]
     end
@@ -78,19 +87,27 @@ The cross-encoder doesn't have this constraint, because it reads raw text rather
 
 
 ## Cross-Encoder
-Cross-Encoder typically used in a `re-ranking` step after the initial retrieval. Instead of like Bi-Encoder processing query and a document seperately, Cross-Encoder reads the query and a chunk together in a single pass and sends them through an emebdding model simultaneously. 
+Cross-Encoder typically used in a `re-ranking` step after the initial retrieval. Instead of like Bi-Encoder processing query and a document seperately, Cross-Encoder reads the query and a chunk together in a single pass and sends them `[query + chunk]` through an emebdding model simultaneously, and it outputs a single relevance or similarity score (often a number between 0 and 1, or a logit/classification score) for a pair of texts processed together. Unlike a bi-encoder, it does not output standalone vector embeddings for individual texts. 
 
+This allows every token in a document to interact with every token in the query through a `cross-attention` mechanism. By enabling these token-level interactions, a Cross-Encoder can produce a much more accurate relevance score. This ensures that the most pertinent information is ranked at the top of the list for the LLM to use as context. Because of this, Cross-Encoder is too slow to run over the whole corpus. That's why it only reranks the top-k results. 
 
-which is more accurate but too slow to run over the whole corpus. That's why it only reranks the top-k results.
+Here is the question, why does the re-ranking matter?
+Re-ranking matters for a few reasons:
+- **The first pass is rough.** The bi-encoder squeezes the query and each chunk into separate vectors, so similarity means "topically close", not "actually answers the question". A chunk about the same subject can outrank the one that contains the answer.
+- **The cross-encoder reads both together.** It catches negation, exact constraints and what is really being asked, so its score is much closer to true relevance.
+- **The LLM only sees the top-n.** If the best chunk is ranked 7th and you pass 5, the answer is missing. Re-ranking moves it up.
+- **Less noise, lower cost.** Retrieve a wide top-k (say 50) cheaply for recall, then send only the best few to the LLM. Irrelevant chunks distract the model and can cause hallucinations, and a smaller prompt is cheaper.
+
+The design is two stages: a fast bi-encoder for recall, then a slower cross-encoder on only the top-k for precision.
 
 
 ## Vector Store
-The vector store (vector database) does the `top k vector similarity`. 
+The vector store (vector database) does the `top-k vector similarity`. 
 1. The bi-encoder turns the query into a vector.
 2. The vector store compares that vector against the stored chunk vectors with a similarity metric, usually cosine similarity or dot product.
 3. It returns the k closest chunks.
 
-At scale, the store doesn't compare against every vector. It uses an approximate nearest neighbor (ANN) index such as HNSW or IVF, which is much faster and very slightly less exact. Examples are Pinecone, Weaviate, Qdrant, pgvector and FAISS. It's plain math over precomputed vectors, which is why it's fast.
+At scale, the store doesn't compare against every vector. It uses an approximate nearest neighbor (ANN) index such as HNSW, IVF or Google's ScaNN, which is much faster and very slightly less exact. Examples are Pinecone, Weaviate, Qdrant, pgvector and FAISS. Managed databases also offer it, for example Google Cloud Spanner, AlloyDB and BigQuery (ScaNN-based). It's plain math over precomputed vectors, which is why it's fast.
 
 
 
