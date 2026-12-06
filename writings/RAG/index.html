@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../../img/favicon.ico" />
+    <title>RAG - Grace's Blog</title>
+    <link rel="stylesheet" href="../../css/theme.css" />
+    <link rel="stylesheet" href="../../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+        <link href="../../stylesheets/extra.css" rel="stylesheet" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "RAG";
+        var mkdocs_page_input_path = "writings/RAG.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="../.." class="icon icon-home"> Grace's Blog
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../..">About Me</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Writings</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../accelerate-dev-cycle/">Accelerate dev cycle</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ai-dlc/">Ai dlc</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../..">Grace's Blog</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="../.." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">RAG</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h2 id="bi-encoder-and-cross-encoder">Bi-Encoder and Cross-Encoder</h2>
+<p><em>Dec 06th, 2026</em></p>
+<h2 id="what-is-rag">What is RAG?</h2>
+<p>RAG - Retrival Augmented Generation. A user asks a question, the system converts that question into a embedding, then it searches the vector database, retreive the top documents, and sends all of them to the LLM. Done. Simple. But there is a problem. This is not how most of production RAG system actually work. In production, there is another step hiding between retrieval and the LLM. There are two kinds of different models involved in the retrieval. A <strong>Bi-Encoder</strong> and <strong>Cross-Encoder</strong>. They are both transformer models but they do completely different jobs. Understanding those things that seperates I know RAG and I know how production RAG works.</p>
+<h2 id="ingestion-pipeline">Ingestion Pipeline</h2>
+<pre><code class="language-mermaid">flowchart LR
+    subgraph ING[&quot;Ingestion (offline)&quot;]
+        direction LR
+        A1[PDFs / Docs] --&gt; B
+        A2[Web pages] --&gt; B
+        A3[Databases / APIs] --&gt; B
+        B[Load and parse] --&gt; C[Clean and normalize]
+        C --&gt; D[Chunk&lt;br/&gt;size + overlap]
+        D --&gt; E[Attach metadata]
+        E --&gt; F[Bi-encoder&lt;br/&gt;embed each chunk]
+    end
+
+    subgraph STORE[&quot;Storage&quot;]
+        G[(Vector store)]
+        H[(Metadata / doc store)]
+    end
+
+    subgraph QRY[&quot;Query (online)&quot;]
+        direction LR
+        Q[User query] --&gt; QE[Bi-encoder&lt;br/&gt;embed query]
+        QE --&gt; R[Retrieve top-k&lt;br/&gt;vector similarity]
+        R --&gt; RR[Cross-encoder&lt;br/&gt;rerank query + chunk pairs]
+        RR --&gt; P[Build prompt&lt;br/&gt;query + context]
+        P --&gt; L[LLM]
+        L --&gt; ANS[Answer + citations]
+    end
+
+    F --&gt;|vectors| G
+    E --&gt;|text + metadata| H
+    G -. chunk ID .- H
+    G ==&gt; R
+    H ==&gt; RR
+
+    classDef bi fill:#E1F5EE,stroke:#0F6E56,color:#085041
+    classDef cross fill:#FAECE7,stroke:#993C1D,color:#712B13
+    class F,QE bi
+    class RR cross
+</code></pre>
+<h2 id="bi-encoder">Bi-Encoder</h2>
+<p>Bi-Encoder is the model.</p>
+<ul>
+<li>Ingestion side: It turns every chunk into a vector, which is stored in the vector store.</li>
+<li>Query side: It turns the user's question into a vector with the same model.</li>
+</ul>
+<p>They are the same model used twice. The two vectors never interact inside the model. They are only compared afterward, by the Retrieve top-k: vector similarity step. That is the defining trait of a bi-encoder: query and document are encoded separately, so the document vectors can be precomputed and searched fast.</p>
+<p>Note that same embeddig model here is very important. Each embedding model learns its own vector space, and vectors only mean something relative to the space they came from.
+Two models differ in several ways, so their vectors can't be compared:
+- Different coordinates: dimension 5 in model A has no relation to dimension 5 in model B. Even a rotation of the same space would break the dot product.
+- Different dimensionality: a 768-dim query vector can't be compared with 1536-dim chunk vectors at all. The search would error out.
+- Different geometry: "cat" and "kitten" are close in a given model's space because that model was trained to put them there. Another model puts them somewhere else, so similarity scores between the two spaces are essentially random noise.</p>
+<p>If you embed chunks with model A and the query with model B, the search still returns top-k results. But they're effectively arbitrary, with no error to warn you.</p>
+<p>In practice:</p>
+<ul>
+<li>Store the model name and version alongside the index.</li>
+<li>If you change the embedding model, re-embed and re-index the whole corpus. You can't mix old and new vectors.</li>
+<li>Models with asymmetric query and document prefixes, such as E5 and BGE, need the same model for both sides, plus the right prefix on each.</li>
+</ul>
+<p>The cross-encoder doesn't have this constraint, because it reads raw text rather than vectors. That's why you can swap rerankers freely, but not embedding models.</p>
+<h2 id="cross-encoder">Cross-Encoder</h2>
+<p>Cross-Encoder typically used in a <code>re-ranking</code> step after the initial retrieval. Instead of like Bi-Encoder processing query and a document seperately, Cross-Encoder reads the query and a chunk together in a single pass and sends them through an emebdding model simultaneously. </p>
+<p>which is more accurate but too slow to run over the whole corpus. That's why it only reranks the top-k results.</p>
+<h2 id="vector-store">Vector Store</h2>
+<p>The vector store (vector database) does the <code>top k vector similarity</code>. 
+1. The bi-encoder turns the query into a vector.
+2. The vector store compares that vector against the stored chunk vectors with a similarity metric, usually cosine similarity or dot product.
+3. It returns the k closest chunks.</p>
+<p>At scale, the store doesn't compare against every vector. It uses an approximate nearest neighbor (ANN) index such as HNSW or IVF, which is much faster and very slightly less exact. Examples are Pinecone, Weaviate, Qdrant, pgvector and FAISS. It's plain math over precomputed vectors, which is why it's fast.</p>
+              
+            </div>
+          </div><footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+    
+  </span>
+</div>
+    <script src="../../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "../..";</script>
+    <script src="../../js/theme_extra.js"></script>
+    <script src="../../js/theme.js"></script>
+      <script src="../../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>
